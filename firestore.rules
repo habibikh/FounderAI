@@ -1,0 +1,62 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Helper Functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isAdmin() {
+      return isAuthenticated() &&
+        ((exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin') ||
+         (request.auth.token.email == "habibullah5997@gmail.com" && (request.auth.token.email_verified == true || request.auth.token.firebase.sign_in_provider == 'google.com')));
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Domain Validators
+    function isValidUser(data) {
+      return data.email is string &&
+             data.role in ['admin', 'user'] &&
+             data.credits is int &&
+             data.subscriptionStatus in ['free', 'pending', 'paid'] &&
+             (!('subscriptionExpiry' in data) || data.subscriptionExpiry is string) &&
+             (!('paymentProofUrl' in data) || data.paymentProofUrl is string);
+    }
+
+    // App Config: Everyone can read, only Admin can write
+    match /app_config/settings {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Users: Users can read/write their own profile, Admin can read all
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      
+      allow create: if isAuthenticated() && request.auth.uid == userId && 
+        isValidUser(request.resource.data) &&
+        (request.resource.data.role == 'user' || (request.resource.data.role == 'admin' && request.auth.token.email == "habibullah5997@gmail.com")) &&
+        request.resource.data.credits == 5 &&
+        request.resource.data.subscriptionStatus == 'free';
+
+      allow update: if isAuthenticated() && isValidUser(request.resource.data) && (
+        isAdmin() || (
+          isOwner(userId) && 
+          // Role protection
+          (request.resource.data.role == resource.data.role || (request.resource.data.role == 'admin' && request.auth.token.email == "habibullah5997@gmail.com")) &&
+          // Credit protection: can only decrement by 1
+          (request.resource.data.credits == resource.data.credits || request.resource.data.credits == resource.data.credits - 1) &&
+          // Subscription protection: users can only set to 'pending'
+          (request.resource.data.subscriptionStatus == resource.data.subscriptionStatus || (request.resource.data.subscriptionStatus == 'pending' && request.resource.data.paymentProofUrl != null)) &&
+          // Users cannot set themselves to 'paid' or change expiry
+          (request.resource.data.subscriptionStatus != 'paid' || resource.data.subscriptionStatus == 'paid') &&
+          (!('subscriptionExpiry' in request.resource.data) || request.resource.data.subscriptionExpiry == resource.data.subscriptionExpiry)
+        )
+      );
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "entities": {
+    "AppConfig": {
+      "title": "App Configuration",
+      "description": "Global application settings including payment info.",
+      "type": "object",
+      "properties": {
+        "privacy": { "type": "string" },
+        "terms": { "type": "string" },
+        "contact": { "type": "string" },
+        "paymentQRCodeUrl": { "type": "string", "description": "URL to the payment QR code image" },
+        "monthlyCost": { "type": "number", "description": "Cost of the paid features per month" }
+      },
+      "required": ["privacy", "terms", "contact", "paymentQRCodeUrl", "monthlyCost"]
+    },
+    "User": {
+      "title": "User Profile",
+      "description": "User profile data including subscription status and credits.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "user"] },
+        "displayName": { "type": "string" },
+        "credits": { "type": "integer", "description": "Remaining generation credits" },
+        "subscriptionStatus": { "type": "string", "enum": ["free", "pending", "paid"] },
+        "subscriptionExpiry": { "type": "string", "description": "ISO date string for subscription end" },
+        "paymentProofUrl": { "type": "string", "description": "URL to the uploaded payment receipt" }
+      },
+      "required": ["email", "role", "credits", "subscriptionStatus"]
+    }
+  },
+  "firestore": {
+    "/app_config/settings": {
+      "schema": "AppConfig",
+      "description": "Single document containing global app settings."
+    },
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles and roles."
+    }
+  }
+}
