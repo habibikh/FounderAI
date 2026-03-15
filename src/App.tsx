@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { Component, useState, useEffect, useCallback } from 'react';
 import { GoogleGenAI, Type } from "@google/genai";
 import { 
   Lightbulb, 
@@ -44,7 +44,11 @@ import {
   Trash2,
   Clock,
   ShieldCheck,
-  Ticket
+  Ticket,
+  Menu,
+  AlertCircle,
+  MessageCircle,
+  MessageSquare
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -160,6 +164,7 @@ interface AppConfig {
 }
 
 interface UserProfile {
+  id: string;
   email: string;
   role: 'admin' | 'user';
   displayName: string;
@@ -174,25 +179,67 @@ interface UserProfile {
 const Modal = ({ isOpen, onClose, title, children }: { isOpen: boolean, onClose: () => void, title: string, children: React.ReactNode }) => {
   if (!isOpen) return null;
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md">
       <motion.div 
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        className="bg-white dark:bg-gray-900 w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden border border-gray-200 dark:border-gray-800"
+        initial={{ opacity: 0, scale: 0.9, y: 20 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.9, y: 20 }}
+        className="bg-white/90 dark:bg-gray-950/90 backdrop-blur-2xl w-full max-w-2xl rounded-[2.5rem] shadow-[0_32px_64px_-12px_rgba(0,0,0,0.3)] overflow-hidden border border-white/20 dark:border-white/10"
       >
-        <div className="p-6 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center">
-          <h3 className="text-xl font-bold dark:text-white">{title}</h3>
-          <button onClick={onClose} className="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full transition-colors">
-            <X className="w-5 h-5 dark:text-gray-400" />
+        <div className="p-8 border-b border-gray-100 dark:border-white/5 flex justify-between items-center bg-white/50 dark:bg-white/5">
+          <h3 className="text-2xl font-black tracking-tighter text-gray-900 dark:text-white">{title}</h3>
+          <button onClick={onClose} className="p-3 hover:bg-gray-100 dark:hover:bg-white/10 rounded-2xl transition-all group">
+            <X className="w-6 h-6 text-gray-400 group-hover:text-gray-900 dark:group-hover:text-white transition-colors" />
           </button>
         </div>
-        <div className="p-8 max-h-[70vh] overflow-y-auto dark:text-gray-300 whitespace-pre-wrap">
+        <div className="p-8 max-h-[75vh] overflow-y-auto dark:text-gray-300 custom-scrollbar">
           {children}
         </div>
       </motion.div>
     </div>
   );
 };
+
+export class ErrorBoundary extends Component<{ children: React.ReactNode }, { hasError: boolean, error: any }> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+
+  static getDerivedStateFromError(error: any) {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error: any, errorInfo: any) {
+    console.error("Uncaught error:", error, errorInfo);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen flex items-center justify-center p-6 bg-gray-50 dark:bg-gray-950">
+          <div className="max-w-md w-full p-10 bg-white dark:bg-gray-900 rounded-[3rem] shadow-2xl border border-gray-100 dark:border-gray-800 text-center space-y-6">
+            <div className="w-20 h-20 bg-red-50 dark:bg-red-900/20 rounded-3xl flex items-center justify-center mx-auto text-red-600">
+              <AlertCircle className="w-10 h-10" />
+            </div>
+            <h2 className="text-2xl font-black tracking-tight dark:text-white">Something went wrong</h2>
+            <p className="text-gray-500 dark:text-gray-400 text-sm leading-relaxed">
+              An unexpected error occurred. Please try refreshing the page or contact support if the issue persists.
+            </p>
+            <button 
+              onClick={() => window.location.reload()}
+              className="w-full bg-gray-900 dark:bg-white text-white dark:text-gray-900 py-4 rounded-2xl font-black uppercase tracking-widest text-xs hover:scale-[1.02] transition-transform"
+            >
+              Refresh Page
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    return this.props.children;
+  }
+}
 
 // --- App Component ---
 
@@ -222,7 +269,7 @@ export default function App() {
     monthlyCost: 2,
     coupons: []
   });
-  const [activeModal, setActiveModal] = useState<'privacy' | 'terms' | 'contact' | 'admin' | 'auth' | 'pricing' | 'payment' | 'manage-users' | 'manage-payments' | 'manage-coupons' | 'profile' | null>(null);
+  const [activeModal, setActiveModal] = useState<'privacy' | 'terms' | 'contact' | 'admin' | 'auth' | 'pricing' | 'payment' | 'manage-users' | 'manage-payments' | 'manage-coupons' | 'profile' | 'support' | null>(null);
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -234,6 +281,8 @@ export default function App() {
   const [newCoupon, setNewCoupon] = useState<Coupon>({ code: '', discount: 0, isActive: true });
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [activeIdeaTab, setActiveIdeaTab] = useState<'overview' | 'features' | 'market' | 'execution'>('overview');
 
   // Theme
   const [darkMode, setDarkMode] = useState(() => {
@@ -265,7 +314,7 @@ export default function App() {
           const isAdminEmail = firebaseUser.email === 'habibullah5997@gmail.com';
           
           if (userDoc.exists()) {
-            const existingProfile = userDoc.data() as UserProfile;
+            const existingProfile = { ...userDoc.data(), id: userDoc.id } as UserProfile;
             
             // Check for subscription expiry
             let updatedProfile = { ...existingProfile };
@@ -294,6 +343,7 @@ export default function App() {
             }
           } else {
             const newProfile: UserProfile = {
+              id: firebaseUser.uid,
               email: firebaseUser.email || '',
               role: isAdminEmail ? 'admin' : 'user',
               displayName: firebaseUser.displayName || 'Entrepreneur',
@@ -452,6 +502,8 @@ ${idea.estimated_startup_cost}
     toast.success("Downloading strategy...");
   };
 
+  const [activeTab, setActiveTab] = useState<'strategy' | 'market' | 'execution'>('strategy');
+
   const generateIdea = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
@@ -554,7 +606,7 @@ ${idea.estimated_startup_cost}
   };
 
   const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
-  const [pendingPayments, setPendingPayments] = useState<(UserProfile & { id: string })[]>([]);
+  const [pendingPayments, setPendingPayments] = useState<UserProfile[]>([]);
 
   const [userSearch, setUserSearch] = useState('');
 
@@ -563,7 +615,7 @@ ${idea.estimated_startup_cost}
     try {
       const { collection, getDocs } = await import('firebase/firestore');
       const querySnapshot = await getDocs(collection(db, 'users'));
-      const users = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as UserProfile & { id: string }));
+      const users = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as UserProfile));
       setAllUsers(users);
       setPendingPayments(users.filter(u => u.subscriptionStatus === 'pending'));
     } catch (err) {
@@ -747,33 +799,34 @@ ${idea.estimated_startup_cost}
   };
 
   return (
-    <div className="min-h-screen bg-[#FDFDFD] dark:bg-gray-950 text-[#1A1A1A] dark:text-gray-100 font-sans selection:bg-emerald-100 dark:selection:bg-emerald-900 transition-colors duration-300">
+    <div className="min-h-screen bg-mesh bg-grid text-[#1A1A1A] dark:text-gray-100 font-sans selection:bg-emerald-100 dark:selection:bg-emerald-900 transition-colors duration-300 relative">
+      <div className="bg-noise" />
       <Toaster position="top-center" />
       
       {/* Header */}
-      <header className="glass sticky top-0 z-50 border-b border-gray-100 dark:border-gray-800">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
-          <div className="flex items-center gap-3 group cursor-pointer" onClick={() => setIdea(null)}>
-            <div className="w-10 h-10 bg-emerald-600 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-600/20 group-hover:scale-110 transition-transform">
-              <Sparkles className="text-white w-6 h-6" />
+      <header className="glass sticky top-0 z-50 border-b border-gray-100 dark:border-white/5">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-24 flex items-center justify-between">
+          <div className="flex items-center gap-4 group cursor-pointer" onClick={() => { setIdea(null); setMobileMenuOpen(false); }}>
+            <div className="w-12 h-12 bg-emerald-600 rounded-2xl flex items-center justify-center shadow-xl shadow-emerald-600/20 group-hover:scale-110 group-hover:rotate-3 transition-all duration-500">
+              <Sparkles className="text-white w-7 h-7" />
             </div>
-            <div>
-              <h1 className="text-xl font-black tracking-tight leading-none">FoundersAI</h1>
-              <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-widest">Beta v2.0</span>
+            <div className="hidden sm:block">
+              <h1 className="text-2xl font-black tracking-tighter leading-none text-gray-900 dark:text-white">FoundersAI</h1>
+              <span className="text-[10px] font-black text-emerald-600 uppercase tracking-[0.3em]">Strategist Pro</span>
             </div>
           </div>
           
-          <div className="flex items-center gap-6">
-            <nav className="hidden md:flex items-center gap-8">
-              <button onClick={() => setActiveModal('contact')} className="text-sm font-medium text-gray-500 hover:text-emerald-600 transition-colors">Support</button>
-              <button onClick={() => setActiveModal('pricing')} className="text-sm font-medium text-gray-500 hover:text-emerald-600 transition-colors">Pricing</button>
+          <div className="flex items-center gap-8">
+            <nav className="hidden md:flex items-center gap-10">
+              <button onClick={() => setActiveModal('pricing')} className="text-sm font-black uppercase tracking-widest text-gray-500 hover:text-emerald-600 transition-all">Pricing</button>
+              <button onClick={() => setActiveModal('contact')} className="text-sm font-black uppercase tracking-widest text-gray-500 hover:text-emerald-600 transition-all">Support</button>
             </nav>
 
-            <div className="h-6 w-px bg-gray-200 dark:bg-gray-800 hidden sm:block"></div>
+            <div className="h-8 w-px bg-gray-200 dark:bg-white/10 hidden md:block"></div>
 
             <div className="flex items-center gap-4">
               {user && profile && (
-                <div className="hidden md:flex items-center gap-2 bg-emerald-50 dark:bg-emerald-900/20 px-4 py-1.5 rounded-full border border-emerald-100 dark:border-emerald-800">
+                <div className="hidden lg:flex items-center gap-2 bg-emerald-50 dark:bg-emerald-900/20 px-4 py-1.5 rounded-full border border-emerald-100 dark:border-emerald-800">
                   <Zap className="w-3.5 h-3.5 text-emerald-600" />
                   <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
                     {profile.subscriptionStatus === 'paid' ? 'Unlimited' : `${profile.credits} Credits`}
@@ -794,7 +847,7 @@ ${idea.estimated_startup_cost}
                     {profile?.role === 'admin' && (
                       <button 
                         onClick={() => setActiveModal('admin')}
-                        className="p-2.5 bg-gray-100 dark:bg-gray-800 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 rounded-xl transition-all text-emerald-600"
+                        className="p-2.5 bg-gray-100 dark:bg-gray-800 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 rounded-xl transition-all text-emerald-600 hidden sm:block"
                       >
                         <Settings className="w-5 h-5" />
                       </button>
@@ -818,46 +871,103 @@ ${idea.estimated_startup_cost}
                     className="bg-gray-900 dark:bg-emerald-600 text-white px-6 py-2.5 rounded-xl text-sm font-bold hover:bg-black dark:hover:bg-emerald-700 transition-all shadow-lg shadow-gray-200 dark:shadow-none flex items-center gap-2"
                   >
                     <User className="w-4 h-4" />
-                    Sign In
+                    <span className="hidden sm:inline">Sign In</span>
                   </button>
                 )
               )}
+
+              <button 
+                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+                className="p-2.5 md:hidden hover:bg-gray-100 dark:hover:bg-gray-800 rounded-xl transition-all"
+              >
+                {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+              </button>
             </div>
           </div>
         </div>
+
+        {/* Mobile Menu */}
+        <AnimatePresence>
+          {mobileMenuOpen && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              className="md:hidden border-t border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-950 overflow-hidden"
+            >
+              <div className="px-4 py-6 space-y-4">
+                <button 
+                  onClick={() => { setActiveModal('pricing'); setMobileMenuOpen(false); }}
+                  className="w-full text-left px-4 py-3 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-900 font-bold text-gray-600 dark:text-gray-300 flex items-center justify-between"
+                >
+                  Pricing
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+                <button 
+                  onClick={() => { setActiveModal('contact'); setMobileMenuOpen(false); }}
+                  className="w-full text-left px-4 py-3 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-900 font-bold text-gray-600 dark:text-gray-300 flex items-center justify-between"
+                >
+                  Support
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+                {profile?.role === 'admin' && (
+                  <button 
+                    onClick={() => { setActiveModal('admin'); setMobileMenuOpen(false); }}
+                    className="w-full text-left px-4 py-3 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-900 font-bold text-emerald-600 flex items-center justify-between"
+                  >
+                    Admin Settings
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                )}
+                {user && profile && (
+                  <div className="px-4 py-3 bg-emerald-50 dark:bg-emerald-900/20 rounded-xl border border-emerald-100 dark:border-emerald-800 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Zap className="w-4 h-4 text-emerald-600" />
+                      <span className="text-sm font-bold text-emerald-700 dark:text-emerald-400">Credits</span>
+                    </div>
+                    <span className="text-sm font-black text-emerald-700 dark:text-emerald-400">
+                      {profile.subscriptionStatus === 'paid' ? 'Unlimited' : profile.credits}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-        <div className="grid lg:grid-cols-12 gap-16 items-start">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-24">
+        <div className="grid lg:grid-cols-12 gap-16 lg:gap-24 items-start">
           
           {/* Left Column: Input Form */}
-          <div className="lg:col-span-5 space-y-12">
-            <div className="space-y-6">
-              <div className="inline-flex items-center gap-2 px-3 py-1 bg-emerald-50 dark:bg-emerald-900/20 rounded-full border border-emerald-100 dark:border-emerald-800">
-                <Sparkles className="w-3 h-3 text-emerald-600" />
-                <span className="text-[10px] font-black uppercase tracking-widest text-emerald-600">AI-Powered Strategy</span>
+          <div className="lg:col-span-5 space-y-16">
+            <div className="space-y-10">
+              <div className="inline-flex items-center gap-3 px-4 py-1.5 bg-emerald-50 dark:bg-emerald-900/20 rounded-full border border-emerald-100 dark:border-emerald-800/50">
+                <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></div>
+                <span className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-600">AI Strategy Engine v2.5</span>
               </div>
-              <h2 className="text-6xl font-black tracking-tighter text-gray-900 dark:text-white leading-[0.9]">
-                Build your <span className="text-gradient">Empire</span> from scratch.
+              <h2 className="text-6xl md:text-8xl font-black tracking-tighter text-gray-900 dark:text-white leading-[0.8] lg:leading-[0.8]">
+                Architect <br /> your <span className="text-gradient">Future</span>.
               </h2>
-              <p className="text-lg text-gray-500 dark:text-gray-400 leading-relaxed max-w-md">
-                FoundersAI architect's your entire startup strategy in seconds. Just tell us your constraints.
+              <p className="text-xl md:text-2xl text-gray-500 dark:text-gray-400 leading-relaxed max-w-md font-medium">
+                Transform a simple constraint into a multi-million dollar strategy in seconds.
               </p>
             </div>
 
-            <form onSubmit={generateIdea} className="bg-white dark:bg-gray-900 p-10 rounded-[2.5rem] border border-gray-100 dark:border-gray-800 neo-shadow space-y-8">
+            <form onSubmit={generateIdea} className="bento-card p-10 md:p-14 shadow-2xl space-y-10 relative overflow-hidden">
+              <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-600"></div>
               <div className="space-y-6">
                 <div className="grid gap-6">
                   <div className="space-y-2">
                     <label className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400 ml-1">Industry Vertical</label>
-                    <div className="relative">
-                      <Briefcase className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-300" />
+                    <div className="relative group">
+                      <Briefcase className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-300 group-focus-within:text-emerald-500 transition-colors" />
                       <input
                         required
                         type="text"
                         name="industry"
                         placeholder="e.g. FinTech, HealthTech"
-                        className="w-full pl-12 pr-4 py-4 rounded-2xl border border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:bg-white dark:focus:bg-gray-900 outline-none transition-all text-sm"
+                        className="w-full pl-12 pr-4 py-4 rounded-2xl border border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:bg-white dark:focus:bg-gray-900 outline-none transition-all text-sm font-medium"
                         value={inputs.industry}
                         onChange={handleInputChange}
                       />
@@ -866,46 +976,49 @@ ${idea.estimated_startup_cost}
 
                   <div className="space-y-2">
                     <label className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400 ml-1">Target Audience</label>
-                    <div className="relative">
-                      <Target className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-300" />
+                    <div className="relative group">
+                      <Target className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-300 group-focus-within:text-emerald-500 transition-colors" />
                       <input
                         required
                         type="text"
                         name="targetAudience"
                         placeholder="e.g. Gen Z, Small Businesses"
-                        className="w-full pl-12 pr-4 py-4 rounded-2xl border border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:bg-white dark:focus:bg-gray-900 outline-none transition-all text-sm"
+                        className="w-full pl-12 pr-4 py-4 rounded-2xl border border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:bg-white dark:focus:bg-gray-900 outline-none transition-all text-sm font-medium"
                         value={inputs.targetAudience}
                         onChange={handleInputChange}
                       />
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <label className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400 ml-1">Budget</label>
-                      <select
-                        name="budget"
-                        className="w-full px-4 py-4 rounded-2xl border border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:bg-white dark:focus:bg-gray-900 outline-none transition-all text-sm appearance-none"
-                        value={inputs.budget}
-                        onChange={handleInputChange}
-                      >
-                        <option value="">Select</option>
-                        <option value="Bootstrapped ($0 - $10k)">$0 - $10k</option>
-                        <option value="Pre-Seed ($10k - $100k)">$10k - $100k</option>
-                        <option value="Seed ($100k - $500k)">$100k - $500k</option>
-                        <option value="Series A+ ($500k+)">$500k+</option>
-                      </select>
+                      <div className="relative group">
+                        <DollarSign className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-300 group-focus-within:text-emerald-500 transition-colors" />
+                        <select
+                          name="budget"
+                          className="w-full pl-12 pr-4 py-4 rounded-2xl border border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:bg-white dark:focus:bg-gray-900 outline-none transition-all text-sm font-medium appearance-none"
+                          value={inputs.budget}
+                          onChange={handleInputChange}
+                        >
+                          <option value="">Select</option>
+                          <option value="Bootstrapped ($0 - $10k)">$0 - $10k</option>
+                          <option value="Pre-Seed ($10k - $100k)">$10k - $100k</option>
+                          <option value="Seed ($100k - $500k)">$100k - $500k</option>
+                          <option value="Series A+ ($500k+)">$500k+</option>
+                        </select>
+                      </div>
                     </div>
                     <div className="space-y-2">
                       <label className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400 ml-1">Region</label>
-                      <div className="relative">
-                        <Globe className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-300" />
+                      <div className="relative group">
+                        <Globe className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-300 group-focus-within:text-emerald-500 transition-colors" />
                         <input
                           required
                           type="text"
                           name="region"
                           placeholder="Global"
-                          className="w-full pl-12 pr-4 py-4 rounded-2xl border border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:bg-white dark:focus:bg-gray-900 outline-none transition-all text-sm"
+                          className="w-full pl-12 pr-4 py-4 rounded-2xl border border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:bg-white dark:focus:bg-gray-900 outline-none transition-all text-sm font-medium"
                           value={inputs.region}
                           onChange={handleInputChange}
                         />
@@ -920,7 +1033,7 @@ ${idea.estimated_startup_cost}
                       name="problemArea"
                       rows={3}
                       placeholder="What pain point are you solving?"
-                      className="w-full px-4 py-4 rounded-2xl border border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:bg-white dark:focus:bg-gray-900 outline-none transition-all text-sm resize-none"
+                      className="w-full px-5 py-4 rounded-2xl border border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30 dark:text-white focus:ring-2 focus:ring-emerald-500 focus:bg-white dark:focus:bg-gray-900 outline-none transition-all text-sm font-medium resize-none"
                       value={inputs.problemArea}
                       onChange={handleInputChange}
                     />
@@ -965,182 +1078,300 @@ ${idea.estimated_startup_cost}
               {idea ? (
                 <motion.div
                   key="result"
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.95 }}
-                  className="space-y-10"
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -20 }}
+                  className="space-y-8"
                 >
                   {/* Hero Result Card */}
-                  <div className="bg-white dark:bg-gray-900 p-12 rounded-[3rem] border border-gray-100 dark:border-gray-800 neo-shadow relative overflow-hidden group">
-                    <div className="absolute top-0 right-0 p-10 flex gap-3">
+                  <div className="bento-card p-10 md:p-20 shadow-2xl relative overflow-hidden group border-emerald-500/10">
+                    <div className="absolute top-0 right-0 p-8 md:p-12 flex gap-4 z-20">
                       <button 
                         onClick={copyToClipboard}
-                        className="p-3 bg-gray-50 dark:bg-gray-800 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 text-gray-400 hover:text-emerald-600 rounded-2xl transition-all"
+                        className="p-4 bg-white dark:bg-gray-800 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 text-gray-400 hover:text-emerald-600 rounded-2xl transition-all shadow-xl border border-gray-100 dark:border-white/5"
                         title="Copy to Clipboard"
                       >
-                        <Copy className="w-5 h-5" />
+                        <Copy className="w-6 h-6" />
                       </button>
                       <button 
                         onClick={downloadIdea}
-                        className="p-3 bg-gray-50 dark:bg-gray-800 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 text-gray-400 hover:text-emerald-600 rounded-2xl transition-all"
+                        className="p-4 bg-white dark:bg-gray-800 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 text-gray-400 hover:text-emerald-600 rounded-2xl transition-all shadow-xl border border-gray-100 dark:border-white/5"
                         title="Download Strategy"
                       >
-                        <Download className="w-5 h-5" />
+                        <Download className="w-6 h-6" />
                       </button>
                     </div>
                     
-                    <div className="space-y-8">
-                      <div className="space-y-3">
-                        <div className="inline-block px-3 py-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 rounded-full text-[10px] font-black uppercase tracking-widest">
-                          Strategy Architected
+                    <div className="absolute -top-40 -right-40 w-96 h-96 bg-emerald-500/10 blur-[120px] rounded-full group-hover:bg-emerald-500/20 transition-all duration-1000"></div>
+                    <div className="absolute -bottom-40 -left-40 w-96 h-96 bg-teal-500/10 blur-[120px] rounded-full group-hover:bg-teal-500/20 transition-all duration-1000"></div>
+
+                    <div className="space-y-12 relative z-10">
+                      <div className="space-y-6">
+                        <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 rounded-full text-[10px] font-black uppercase tracking-[0.3em]">
+                          <ShieldCheck className="w-3 h-3" />
+                          Market Readiness: High
                         </div>
-                        <h3 className="text-6xl font-black tracking-tighter text-gray-900 dark:text-white leading-none">
+                        <h3 className="text-6xl md:text-9xl font-black tracking-tighter text-gray-900 dark:text-white leading-[0.8] lg:leading-[0.8]">
                           {idea.startup_name}
                         </h3>
-                        <p className="text-2xl text-emerald-600 dark:text-emerald-400 font-medium italic opacity-80">
+                        <p className="text-2xl md:text-4xl text-emerald-600 dark:text-emerald-400 font-medium italic opacity-90 leading-tight max-w-2xl">
                           "{idea.tagline}"
                         </p>
                       </div>
 
-                      <div className="grid md:grid-cols-2 gap-10 pt-8 border-t border-gray-50 dark:border-gray-800">
-                        <div className="space-y-4">
-                          <div className="flex items-center gap-2 text-gray-400">
-                            <Target className="w-4 h-4" />
-                            <span className="text-[10px] font-black uppercase tracking-[0.2em]">The Core Problem</span>
+                      <div className="grid md:grid-cols-2 gap-12 pt-12 border-t border-gray-100 dark:border-white/5">
+                        <div className="space-y-5">
+                          <div className="flex items-center gap-3 text-gray-400">
+                            <div className="w-8 h-8 rounded-xl bg-gray-50 dark:bg-white/5 flex items-center justify-center">
+                              <Target className="w-4 h-4" />
+                            </div>
+                            <span className="text-[10px] font-black uppercase tracking-[0.3em]">The Core Problem</span>
                           </div>
-                          <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed font-medium">{idea.problem}</p>
+                          <p className="text-lg text-gray-600 dark:text-gray-400 leading-relaxed font-medium">{idea.problem}</p>
                         </div>
-                        <div className="space-y-4">
-                          <div className="flex items-center gap-2 text-emerald-500">
-                            <Zap className="w-4 h-4" />
-                            <span className="text-[10px] font-black uppercase tracking-[0.2em]">The Disruption</span>
+                        <div className="space-y-5">
+                          <div className="flex items-center gap-3 text-emerald-500">
+                            <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 flex items-center justify-center">
+                              <Zap className="w-4 h-4" />
+                            </div>
+                            <span className="text-[10px] font-black uppercase tracking-[0.3em]">The Disruption</span>
                           </div>
-                          <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed font-medium">{idea.solution}</p>
+                          <p className="text-lg text-gray-600 dark:text-gray-400 leading-relaxed font-medium">{idea.solution}</p>
                         </div>
                       </div>
                     </div>
                   </div>
 
-                  {/* Details Grid */}
-                  <div className="grid md:grid-cols-2 gap-8">
-                    {/* Features */}
-                    <div className="bg-white dark:bg-gray-900 p-10 rounded-[2.5rem] border border-gray-100 dark:border-gray-800 shadow-sm space-y-6">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 bg-amber-50 dark:bg-amber-900/20 rounded-xl flex items-center justify-center">
-                          <Lightbulb className="w-5 h-5 text-amber-500" />
-                        </div>
-                        <h4 className="font-black text-sm uppercase tracking-widest">Core Features</h4>
-                      </div>
-                      <ul className="space-y-4">
-                        {idea.product_features.map((feature, i) => (
-                          <li key={i} className="flex gap-4 text-sm text-gray-500 dark:text-gray-400">
-                            <div className="mt-1.5 w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-                            <span className="leading-relaxed">{feature}</span>
-                          </li>
-                        ))}
-                      </ul>
+                  {/* Details Tabs */}
+                  <div className="space-y-10">
+                    <div className="flex p-1.5 bg-gray-100 dark:bg-white/5 rounded-[2rem] w-full max-w-2xl mx-auto border border-gray-200 dark:border-white/5">
+                      {[
+                        { id: 'strategy', label: 'Core Strategy', icon: Target },
+                        { id: 'market', label: 'Market & Growth', icon: TrendingUp },
+                        { id: 'execution', label: 'Execution Plan', icon: Rocket }
+                      ].map((tab) => (
+                        <button
+                          key={tab.id}
+                          onClick={() => setActiveTab(tab.id as any)}
+                          className={`flex-1 flex items-center justify-center gap-3 py-4 rounded-[1.5rem] text-[10px] font-black uppercase tracking-widest transition-all ${
+                            activeTab === tab.id 
+                              ? 'bg-white dark:bg-emerald-600 text-gray-900 dark:text-white shadow-xl' 
+                              : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-200'
+                          }`}
+                        >
+                          <tab.icon className={`w-4 h-4 ${activeTab === tab.id ? 'text-emerald-500 dark:text-white' : ''}`} />
+                          <span className="hidden sm:inline">{tab.label}</span>
+                        </button>
+                      ))}
                     </div>
 
-                    {/* Market & Revenue */}
-                    <div className="bg-white dark:bg-gray-900 p-10 rounded-[2.5rem] border border-gray-100 dark:border-gray-800 shadow-sm space-y-8">
-                      <div className="space-y-4">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 bg-blue-50 dark:bg-blue-900/20 rounded-xl flex items-center justify-center">
-                            <TrendingUp className="w-5 h-5 text-blue-500" />
-                          </div>
-                          <h4 className="font-black text-sm uppercase tracking-widest">Market Potential</h4>
-                        </div>
-                        <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">{idea.market_potential}</p>
-                      </div>
-                      <div className="pt-6 border-t border-gray-50 dark:border-gray-800">
-                        <div className="flex items-center gap-3 mb-4">
-                          <div className="w-10 h-10 bg-emerald-50 dark:bg-emerald-900/20 rounded-xl flex items-center justify-center">
-                            <DollarSign className="w-5 h-5 text-emerald-500" />
-                          </div>
-                          <h4 className="font-black text-sm uppercase tracking-widest">Revenue Model</h4>
-                        </div>
-                        <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">{idea.revenue_model}</p>
-                      </div>
-                    </div>
-
-                    {/* Tech Stack */}
-                    <div className="bg-white dark:bg-gray-900 p-10 rounded-[2.5rem] border border-gray-100 dark:border-gray-800 shadow-sm space-y-6">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 bg-indigo-50 dark:bg-indigo-900/20 rounded-xl flex items-center justify-center">
-                          <Code className="w-5 h-5 text-indigo-500" />
-                        </div>
-                        <h4 className="font-black text-sm uppercase tracking-widest">Suggested Stack</h4>
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        {idea.tech_stack_suggestion.map((tech, i) => (
-                          <span key={i} className="px-4 py-2 bg-gray-50 dark:bg-gray-800 text-gray-500 dark:text-gray-300 rounded-xl text-xs font-bold border border-gray-100 dark:border-gray-700">
-                            {tech}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Marketing */}
-                    <div className="bg-white dark:bg-gray-900 p-10 rounded-[2.5rem] border border-gray-100 dark:border-gray-800 shadow-sm space-y-6">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 bg-purple-50 dark:bg-purple-900/20 rounded-xl flex items-center justify-center">
-                          <Globe className="w-5 h-5 text-purple-500" />
-                        </div>
-                        <h4 className="font-black text-sm uppercase tracking-widest">Growth Engine</h4>
-                      </div>
-                      <ul className="space-y-4">
-                        {idea.marketing_strategy.map((item, i) => (
-                          <li key={i} className="flex items-start gap-4 text-sm text-gray-500 dark:text-gray-400">
-                            <ChevronRight className="w-4 h-4 text-emerald-500 mt-0.5 shrink-0" />
-                            <span className="leading-relaxed">{item}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  </div>
-
-                  {/* MVP & Growth Section */}
-                  <div className="bg-gray-900 dark:bg-emerald-950/20 text-white p-12 rounded-[3rem] shadow-2xl border border-white/5 space-y-12 relative overflow-hidden">
-                    <div className="absolute -top-24 -right-24 w-64 h-64 bg-emerald-600/10 blur-[100px] rounded-full"></div>
-                    <div className="absolute -bottom-24 -left-24 w-64 h-64 bg-emerald-600/10 blur-[100px] rounded-full"></div>
-                    
-                    <div className="grid md:grid-cols-2 gap-16 relative z-10">
-                      <div className="space-y-8">
-                        <div className="flex items-center gap-4">
-                          <div className="w-12 h-12 bg-emerald-500/20 rounded-2xl flex items-center justify-center">
-                            <Rocket className="w-6 h-6 text-emerald-400" />
-                          </div>
-                          <h4 className="text-2xl font-black tracking-tight">MVP Roadmap</h4>
-                        </div>
-                        <div className="space-y-6">
-                          {idea.mvp_plan.map((step, i) => (
-                            <div key={i} className="flex gap-6 group">
-                              <div className="flex flex-col items-center gap-2">
-                                <span className="text-emerald-400 font-mono font-black text-lg leading-none">0{i+1}</span>
-                                {i < idea.mvp_plan.length - 1 && <div className="w-px h-full bg-white/10 group-hover:bg-emerald-500/30 transition-colors"></div>}
+                    <AnimatePresence mode="wait">
+                      {activeTab === 'strategy' && (
+                        <motion.div
+                          key="strategy"
+                          initial={{ opacity: 0, y: 20 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -20 }}
+                          className="grid md:grid-cols-2 gap-8 md:gap-10"
+                        >
+                          {/* Problem & Solution */}
+                          <div className="md:col-span-2 bento-card p-10 md:p-16 shadow-xl space-y-12 group border-emerald-500/10">
+                            <div className="grid md:grid-cols-2 gap-12">
+                              <div className="space-y-6">
+                                <div className="flex items-center gap-4">
+                                  <div className="w-14 h-14 bg-red-50 dark:bg-red-900/20 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform duration-500">
+                                    <Target className="w-7 h-7 text-red-500" />
+                                  </div>
+                                  <div>
+                                    <h4 className="font-black text-sm uppercase tracking-[0.2em]">The Problem</h4>
+                                    <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Pain Point Identified</p>
+                                  </div>
+                                </div>
+                                <p className="text-xl text-gray-600 dark:text-gray-400 leading-relaxed font-medium">{idea.problem}</p>
                               </div>
-                              <p className="text-sm text-gray-300 leading-relaxed font-medium pt-0.5">{step}</p>
+                              <div className="space-y-6">
+                                <div className="flex items-center gap-4">
+                                  <div className="w-14 h-14 bg-emerald-50 dark:bg-emerald-900/20 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform duration-500">
+                                    <Zap className="w-7 h-7 text-emerald-500" />
+                                  </div>
+                                  <div>
+                                    <h4 className="font-black text-sm uppercase tracking-[0.2em]">The Solution</h4>
+                                    <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Value Proposition</p>
+                                  </div>
+                                </div>
+                                <p className="text-xl text-gray-600 dark:text-gray-400 leading-relaxed font-medium">{idea.solution}</p>
+                              </div>
                             </div>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="space-y-10">
-                        <div className="space-y-6">
-                          <div className="flex items-center gap-4">
-                            <div className="w-12 h-12 bg-emerald-500/20 rounded-2xl flex items-center justify-center">
-                              <TrendingUp className="w-6 h-6 text-emerald-400" />
-                            </div>
-                            <h4 className="text-2xl font-black tracking-tight">Scale Strategy</h4>
                           </div>
-                          <p className="text-sm text-gray-300 leading-relaxed font-medium">{idea.growth_strategy}</p>
-                        </div>
-                        <div className="p-8 bg-white/5 rounded-3xl border border-white/10 backdrop-blur-sm">
-                          <div className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-400 mb-2">Estimated Capital Required</div>
-                          <div className="text-4xl font-black tracking-tighter">{idea.estimated_startup_cost}</div>
-                          <p className="mt-2 text-[10px] text-white/40 font-medium italic">Calculated based on current market rates and tech requirements.</p>
-                        </div>
-                      </div>
-                    </div>
+
+                          {/* Features */}
+                          <div className="md:col-span-2 bento-card p-10 md:p-16 shadow-xl space-y-10 group">
+                            <div className="flex items-center gap-4">
+                              <div className="w-14 h-14 bg-amber-50 dark:bg-amber-900/20 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform duration-500">
+                                <Lightbulb className="w-7 h-7 text-amber-500" />
+                              </div>
+                              <div>
+                                <h4 className="font-black text-sm uppercase tracking-[0.2em]">Core Product Features</h4>
+                                <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">The MVP DNA</p>
+                              </div>
+                            </div>
+                            <div className="grid sm:grid-cols-2 gap-8">
+                              {idea.product_features.map((feature, i) => (
+                                <div key={i} className="flex gap-6 p-6 bg-gray-50 dark:bg-white/5 rounded-3xl border border-gray-100 dark:border-white/5 hover:border-emerald-500/30 transition-all group/item">
+                                  <div className="w-10 h-10 rounded-xl bg-white dark:bg-gray-900 flex items-center justify-center text-emerald-500 font-black shadow-sm group-hover/item:bg-emerald-500 group-hover/item:text-white transition-all">
+                                    {i + 1}
+                                  </div>
+                                  <p className="text-base text-gray-600 dark:text-gray-400 leading-relaxed font-medium pt-1">{feature}</p>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        </motion.div>
+                      )}
+
+                      {activeTab === 'market' && (
+                        <motion.div
+                          key="market"
+                          initial={{ opacity: 0, y: 20 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -20 }}
+                          className="grid md:grid-cols-2 gap-8 md:gap-10"
+                        >
+                          {/* Market Potential */}
+                          <div className="bento-card p-10 md:p-14 shadow-xl space-y-8 group">
+                            <div className="flex items-center gap-4">
+                              <div className="w-14 h-14 bg-blue-50 dark:bg-blue-900/20 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform duration-500">
+                                <TrendingUp className="w-7 h-7 text-blue-500" />
+                              </div>
+                              <div>
+                                <h4 className="font-black text-sm uppercase tracking-[0.2em]">Market Potential</h4>
+                                <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Opportunity Size</p>
+                              </div>
+                            </div>
+                            <p className="text-lg text-gray-600 dark:text-gray-400 leading-relaxed font-medium">{idea.market_potential}</p>
+                          </div>
+
+                          {/* Revenue Model */}
+                          <div className="bento-card p-10 md:p-14 shadow-xl space-y-8 group">
+                            <div className="flex items-center gap-4">
+                              <div className="w-14 h-14 bg-emerald-50 dark:bg-emerald-900/20 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform duration-500">
+                                <DollarSign className="w-7 h-7 text-emerald-500" />
+                              </div>
+                              <div>
+                                <h4 className="font-black text-sm uppercase tracking-[0.2em]">Revenue Model</h4>
+                                <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Monetization</p>
+                              </div>
+                            </div>
+                            <p className="text-lg text-gray-600 dark:text-gray-400 leading-relaxed font-medium">{idea.revenue_model}</p>
+                          </div>
+
+                          {/* Marketing Strategy */}
+                          <div className="md:col-span-2 bento-card p-10 md:p-16 shadow-xl space-y-10 group">
+                            <div className="flex items-center gap-4">
+                              <div className="w-14 h-14 bg-purple-50 dark:bg-purple-900/20 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform duration-500">
+                                <Globe className="w-7 h-7 text-purple-500" />
+                              </div>
+                              <div>
+                                <h4 className="font-black text-sm uppercase tracking-[0.2em]">Growth Engine</h4>
+                                <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">GTM Strategy</p>
+                              </div>
+                            </div>
+                            <div className="grid sm:grid-cols-2 gap-8">
+                              {idea.marketing_strategy.map((item, i) => (
+                                <div key={i} className="flex items-start gap-5 p-6 bg-gray-50 dark:bg-white/5 rounded-3xl border border-gray-100 dark:border-white/5">
+                                  <div className="w-10 h-10 rounded-xl bg-white dark:bg-gray-900 flex items-center justify-center text-purple-500 shadow-sm shrink-0">
+                                    <ChevronRight className="w-6 h-6" />
+                                  </div>
+                                  <p className="text-base text-gray-600 dark:text-gray-400 leading-relaxed font-medium pt-1">{item}</p>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        </motion.div>
+                      )}
+
+                      {activeTab === 'execution' && (
+                        <motion.div
+                          key="execution"
+                          initial={{ opacity: 0, y: 20 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -20 }}
+                          className="space-y-10"
+                        >
+                          {/* MVP Roadmap */}
+                          <div className="bg-gray-950 text-white p-12 md:p-20 rounded-[4rem] shadow-3xl border border-white/5 space-y-16 relative overflow-hidden group">
+                            <div className="absolute -top-40 -right-40 w-[500px] h-[500px] bg-emerald-600/10 blur-[150px] rounded-full group-hover:bg-emerald-600/20 transition-all duration-1000"></div>
+                            
+                            <div className="grid md:grid-cols-2 gap-16 md:gap-32 relative z-10">
+                              <div className="space-y-12">
+                                <div className="flex items-center gap-5">
+                                  <div className="w-16 h-16 bg-emerald-500/20 rounded-3xl flex items-center justify-center border border-emerald-500/20">
+                                    <Rocket className="w-8 h-8 text-emerald-400" />
+                                  </div>
+                                  <div>
+                                    <h4 className="text-4xl font-black tracking-tight">MVP Roadmap</h4>
+                                    <p className="text-[10px] text-emerald-400 font-black uppercase tracking-[0.3em] mt-1">Phase 1 Execution</p>
+                                  </div>
+                                </div>
+                                <div className="space-y-10">
+                                  {idea.mvp_plan.map((step, i) => (
+                                    <div key={i} className="flex gap-8 group/step">
+                                      <div className="flex flex-col items-center gap-3">
+                                        <div className="w-10 h-10 rounded-2xl bg-white/5 flex items-center justify-center text-emerald-400 font-mono font-black text-lg border border-white/10 group-hover/step:bg-emerald-500 group-hover/step:text-white transition-all duration-500">
+                                          {i+1}
+                                        </div>
+                                        {i < idea.mvp_plan.length - 1 && <div className="w-px h-full bg-white/10 group-hover/step:bg-emerald-500/30 transition-colors"></div>}
+                                      </div>
+                                      <p className="text-lg text-gray-300 leading-relaxed font-medium pt-1.5">{step}</p>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                              <div className="space-y-16">
+                                <div className="space-y-8">
+                                  <div className="flex items-center gap-5">
+                                    <div className="w-16 h-16 bg-emerald-500/20 rounded-3xl flex items-center justify-center border border-emerald-500/20">
+                                      <TrendingUp className="w-8 h-8 text-emerald-400" />
+                                    </div>
+                                    <div>
+                                      <h4 className="text-4xl font-black tracking-tight">Scale Strategy</h4>
+                                      <p className="text-[10px] text-emerald-400 font-black uppercase tracking-[0.3em] mt-1">Long-term Vision</p>
+                                    </div>
+                                  </div>
+                                  <p className="text-lg text-gray-300 leading-relaxed font-medium">{idea.growth_strategy}</p>
+                                </div>
+                                <div className="p-12 bg-white/5 rounded-[3rem] border border-white/10 backdrop-blur-xl shadow-2xl relative overflow-hidden group/cost">
+                                  <div className="absolute inset-0 bg-gradient-to-br from-emerald-500/5 to-transparent opacity-0 group-hover/cost:opacity-100 transition-opacity duration-500"></div>
+                                  <div className="text-[10px] font-black uppercase tracking-[0.3em] text-emerald-400 mb-4 relative z-10">Estimated Capital Required</div>
+                                  <div className="text-7xl font-black tracking-tighter relative z-10 text-white">{idea.estimated_startup_cost}</div>
+                                  <p className="mt-5 text-[10px] text-white/40 font-medium italic relative z-10">Calculated based on current market rates and tech requirements.</p>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Tech Stack */}
+                          <div className="bento-card p-10 md:p-14 shadow-xl space-y-8 group">
+                            <div className="flex items-center gap-4">
+                              <div className="w-14 h-14 bg-indigo-50 dark:bg-indigo-900/20 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform duration-500">
+                                <Code className="w-7 h-7 text-indigo-500" />
+                              </div>
+                              <div>
+                                <h4 className="font-black text-sm uppercase tracking-[0.2em]">Suggested Stack</h4>
+                                <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">Technical Foundation</p>
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap gap-4">
+                              {idea.tech_stack_suggestion.map((tech, i) => (
+                                <span key={i} className="px-6 py-4 bg-gray-50 dark:bg-white/5 text-gray-700 dark:text-gray-200 rounded-2xl text-sm font-black border border-gray-100 dark:border-white/5 hover:border-emerald-500/30 transition-all">
+                                  {tech}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </div>
                 </motion.div>
               ) : (
@@ -1148,14 +1379,30 @@ ${idea.estimated_startup_cost}
                   key="placeholder"
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
-                  className="h-full min-h-[600px] border-2 border-dashed border-gray-200 dark:border-gray-800 rounded-[2.5rem] flex flex-col items-center justify-center p-12 text-center space-y-4"
+                  className="h-full min-h-[600px] border-2 border-dashed border-gray-200 dark:border-gray-800 rounded-[3rem] flex flex-col items-center justify-center p-12 text-center space-y-8"
                 >
-                  <div className="w-20 h-20 bg-gray-50 dark:bg-gray-900 rounded-full flex items-center justify-center">
-                    <Briefcase className="w-10 h-10 text-gray-300 dark:text-gray-700" />
+                  <div className="relative">
+                    <div className="absolute inset-0 bg-emerald-500/20 blur-3xl rounded-full"></div>
+                    <div className="relative w-24 h-24 bg-white dark:bg-gray-900 rounded-3xl flex items-center justify-center shadow-xl border border-gray-100 dark:border-gray-800">
+                      <Briefcase className="w-12 h-12 text-emerald-600" />
+                    </div>
                   </div>
-                  <div className="space-y-2 max-w-sm">
-                    <h3 className="text-xl font-bold text-gray-900 dark:text-white">Ready for your next venture?</h3>
-                    <p className="text-gray-500 dark:text-gray-400">Fill out the form on the left to generate a comprehensive startup strategy tailored to your market.</p>
+                  <div className="space-y-3 max-w-sm">
+                    <h3 className="text-2xl font-black tracking-tight text-gray-900 dark:text-white">Ready for your next venture?</h3>
+                    <p className="text-gray-500 dark:text-gray-400 font-medium leading-relaxed">Fill out the form on the left to generate a comprehensive startup strategy tailored to your market.</p>
+                  </div>
+                  <div className="flex gap-4">
+                    <div className="flex -space-x-3">
+                      {[1,2,3,4].map(i => (
+                        <div key={i} className="w-10 h-10 rounded-full border-2 border-white dark:border-gray-950 bg-gray-100 dark:bg-gray-800 flex items-center justify-center text-[10px] font-bold">
+                          {String.fromCharCode(64 + i)}
+                        </div>
+                      ))}
+                    </div>
+                    <div className="text-left">
+                      <p className="text-xs font-black text-gray-900 dark:text-white">Join 2,000+ Founders</p>
+                      <p className="text-[10px] text-gray-400 font-medium">Architecting their future today.</p>
+                    </div>
                   </div>
                 </motion.div>
               )}
@@ -1164,20 +1411,57 @@ ${idea.estimated_startup_cost}
         </div>
       </main>
 
+      {/* Floating Support Button */}
+      <button 
+        onClick={() => setActiveModal('contact')}
+        className="fixed bottom-8 right-8 z-[60] w-16 h-16 bg-emerald-600 text-white rounded-2xl shadow-2xl shadow-emerald-600/40 flex items-center justify-center hover:scale-110 active:scale-95 transition-all group"
+      >
+        <MessageCircle className="w-8 h-8 group-hover:rotate-12 transition-transform" />
+        <div className="absolute right-full mr-4 px-4 py-2 bg-gray-900 text-white text-[10px] font-black uppercase tracking-widest rounded-xl opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none shadow-xl">
+          Need Help?
+        </div>
+      </button>
+
       {/* Footer */}
-      <footer className="border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-950 py-12 mt-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row justify-between items-center gap-6">
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 bg-gray-900 dark:bg-emerald-600 rounded flex items-center justify-center">
-              <Sparkles className="text-white w-3.5 h-3.5" />
+      <footer className="border-t border-gray-200 dark:border-white/5 bg-white dark:bg-gray-950 py-20 mt-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid md:grid-cols-4 gap-12 mb-16">
+            <div className="col-span-2 space-y-6">
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 bg-emerald-600 rounded-xl flex items-center justify-center">
+                  <Sparkles className="text-white w-5 h-5" />
+                </div>
+                <span className="font-black text-xl tracking-tighter text-gray-900 dark:text-white uppercase">FoundersAI</span>
+              </div>
+              <p className="text-gray-500 dark:text-gray-400 max-w-sm font-medium leading-relaxed">
+                The world's most advanced AI startup strategist. Architecting the next generation of unicorns, one strategy at a time.
+              </p>
             </div>
-            <span className="font-bold text-gray-900 dark:text-white">FoundersAI</span>
+            <div className="space-y-6">
+              <h4 className="text-[10px] font-black uppercase tracking-[0.3em] text-gray-400">Platform</h4>
+              <ul className="space-y-4">
+                <li><button onClick={() => setActiveModal('pricing')} className="text-sm font-bold text-gray-500 hover:text-emerald-600 transition-colors">Pricing Plans</button></li>
+                <li><button onClick={() => setActiveModal('auth')} className="text-sm font-bold text-gray-500 hover:text-emerald-600 transition-colors">Get Started</button></li>
+                <li><button onClick={() => setActiveModal('contact')} className="text-sm font-bold text-gray-500 hover:text-emerald-600 transition-colors">Support Center</button></li>
+              </ul>
+            </div>
+            <div className="space-y-6">
+              <h4 className="text-[10px] font-black uppercase tracking-[0.3em] text-gray-400">Legal</h4>
+              <ul className="space-y-4">
+                <li><button onClick={() => setActiveModal('privacy')} className="text-sm font-bold text-gray-500 hover:text-emerald-600 transition-colors">Privacy Policy</button></li>
+                <li><button onClick={() => setActiveModal('terms')} className="text-sm font-bold text-gray-500 hover:text-emerald-600 transition-colors">Terms of Service</button></li>
+                <li><button onClick={() => setActiveModal('contact')} className="text-sm font-bold text-gray-500 hover:text-emerald-600 transition-colors">Cookie Policy</button></li>
+              </ul>
+            </div>
           </div>
-          <p className="text-sm text-gray-500 dark:text-gray-400">© 2026 FoundersAI Strategist. Built for visionaries.</p>
-          <div className="flex gap-6 text-sm font-medium text-gray-400 dark:text-gray-500">
-            <button onClick={() => setActiveModal('privacy')} className="hover:text-gray-900 dark:hover:text-white transition-colors">Privacy</button>
-            <button onClick={() => setActiveModal('terms')} className="hover:text-gray-900 dark:hover:text-white transition-colors">Terms</button>
-            <button onClick={() => setActiveModal('contact')} className="hover:text-gray-900 dark:hover:text-white transition-colors">Contact</button>
+          <div className="pt-12 border-t border-gray-100 dark:border-white/5 flex flex-col md:flex-row justify-between items-center gap-6">
+            <p className="text-xs text-gray-400 font-medium">© 2026 FoundersAI Strategist. All rights reserved. Built for visionaries.</p>
+            <div className="flex gap-8">
+              <div className="flex items-center gap-2 text-gray-400">
+                <div className="w-2 h-2 bg-emerald-500 rounded-full"></div>
+                <span className="text-[10px] font-black uppercase tracking-widest">System Operational</span>
+              </div>
+            </div>
           </div>
         </div>
       </footer>
@@ -1264,19 +1548,66 @@ ${idea.estimated_startup_cost}
       </Modal>
 
       <Modal isOpen={activeModal === 'terms'} onClose={() => setActiveModal(null)} title="Terms of Service">
-        <div className="flex items-center gap-3 mb-6 text-blue-600">
-          <FileText className="w-8 h-8" />
-          <span className="text-lg font-bold">Usage Agreement</span>
+        <div className="flex items-center gap-4 mb-8 text-blue-600">
+          <div className="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center">
+            <FileText className="w-6 h-6" />
+          </div>
+          <div>
+            <h3 className="text-xl font-black tracking-tight">Usage Agreement</h3>
+            <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">Legal & Compliance</p>
+          </div>
         </div>
-        {config.terms}
+        <div className="p-8 bg-gray-50 dark:bg-gray-800/50 rounded-[2rem] border border-gray-100 dark:border-gray-800 shadow-inner max-h-[60vh] overflow-y-auto">
+          <div className="prose dark:prose-invert prose-sm max-w-none">
+            <p className="text-gray-600 dark:text-gray-300 leading-relaxed whitespace-pre-wrap font-medium">
+              {config.terms}
+            </p>
+          </div>
+        </div>
+        <div className="mt-8 flex justify-center">
+          <button 
+            onClick={() => setActiveModal(null)}
+            className="px-8 py-3 bg-gray-900 dark:bg-white text-white dark:text-gray-900 rounded-xl text-xs font-black uppercase tracking-widest hover:scale-105 transition-all"
+          >
+            I Understand
+          </button>
+        </div>
       </Modal>
 
       <Modal isOpen={activeModal === 'contact'} onClose={() => setActiveModal(null)} title="Contact Us">
-        <div className="flex items-center gap-3 mb-6 text-purple-600">
-          <Mail className="w-8 h-8" />
-          <span className="text-lg font-bold">Get in Touch</span>
+        <div className="flex items-center justify-between mb-8">
+          <div className="flex items-center gap-4 text-purple-600">
+            <div className="w-12 h-12 rounded-2xl bg-purple-50 dark:bg-purple-900/20 flex items-center justify-center">
+              <Mail className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="text-xl font-black tracking-tight">Get in Touch</h3>
+              <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">Support & Inquiries</p>
+            </div>
+          </div>
+          {profile?.role === 'admin' && (
+            <button 
+              onClick={() => setActiveModal('admin')}
+              className="p-3 bg-gray-100 dark:bg-gray-800 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 rounded-xl transition-all text-emerald-600"
+              title="Edit Contact Info"
+            >
+              <Settings className="w-5 h-5" />
+            </button>
+          )}
         </div>
-        {config.contact}
+        <div className="p-8 bg-gray-50 dark:bg-gray-800/50 rounded-[2rem] border border-gray-100 dark:border-gray-800 shadow-inner">
+          <p className="text-gray-600 dark:text-gray-300 leading-relaxed whitespace-pre-wrap font-medium">
+            {config.contact}
+          </p>
+        </div>
+        <div className="mt-8 flex justify-center">
+          <button 
+            onClick={() => setActiveModal(null)}
+            className="px-8 py-3 bg-gray-900 dark:bg-white text-white dark:text-gray-900 rounded-xl text-xs font-black uppercase tracking-widest hover:scale-105 transition-all"
+          >
+            Close
+          </button>
+        </div>
       </Modal>
       <Modal isOpen={activeModal === 'auth'} onClose={() => setActiveModal(null)} title={authMode === 'login' ? "Welcome Back" : "Start Building"}>
         <div className="space-y-8">
@@ -1443,12 +1774,97 @@ ${idea.estimated_startup_cost}
                 />
               </div>
 
+              <div className="p-6 bg-white dark:bg-gray-900 rounded-[2rem] border border-gray-100 dark:border-gray-800 shadow-sm space-y-4">
+                <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 ml-1">Terms of Service (Markdown)</label>
+                <textarea 
+                  className="w-full px-5 py-4 rounded-2xl border border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30 text-sm font-medium outline-none focus:ring-2 focus:ring-emerald-500 transition-all h-32 resize-none"
+                  value={config.terms}
+                  onChange={(e) => setConfig({...config, terms: e.target.value})}
+                  placeholder="Enter terms of service text..."
+                />
+              </div>
+
+              <div className="p-6 bg-white dark:bg-gray-900 rounded-[2rem] border border-gray-100 dark:border-gray-800 shadow-sm space-y-4">
+                <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 ml-1">Contact Information</label>
+                <textarea 
+                  className="w-full px-5 py-4 rounded-2xl border border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30 text-sm font-medium outline-none focus:ring-2 focus:ring-emerald-500 transition-all h-32 resize-none"
+                  value={config.contact}
+                  onChange={(e) => setConfig({...config, contact: e.target.value})}
+                  placeholder="Enter contact information..."
+                />
+              </div>
+
               <button 
                 onClick={() => updateAppConfig(config)}
                 className="w-full bg-emerald-600 text-white py-5 rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-emerald-700 shadow-xl shadow-emerald-600/20 transition-all"
               >
                 Save System Changes
               </button>
+            </div>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Floating Support Button */}
+      <motion.button
+        initial={{ scale: 0, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        whileHover={{ scale: 1.1 }}
+        whileTap={{ scale: 0.9 }}
+        onClick={() => setActiveModal('support')}
+        className="fixed bottom-8 right-8 z-50 w-16 h-16 bg-gray-900 dark:bg-white text-white dark:text-gray-900 rounded-2xl shadow-2xl flex items-center justify-center group overflow-hidden"
+      >
+        <motion.div
+          animate={{ rotate: [0, 15, -15, 0] }}
+          transition={{ repeat: Infinity, duration: 3, ease: "easeInOut" }}
+        >
+          <MessageCircle className="w-7 h-7" />
+        </motion.div>
+        <div className="absolute inset-0 bg-gradient-to-tr from-emerald-500/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+      </motion.button>
+
+      <Modal isOpen={activeModal === 'support'} onClose={() => setActiveModal(null)} title="Founder Support">
+        <div className="space-y-8">
+          <div className="p-8 bg-emerald-50 dark:bg-emerald-900/10 rounded-[2.5rem] border border-emerald-100 dark:border-emerald-800/50 text-center space-y-4">
+            <div className="w-16 h-16 bg-emerald-600 rounded-2xl flex items-center justify-center mx-auto text-white shadow-lg shadow-emerald-600/20">
+              <Zap className="w-8 h-8" />
+            </div>
+            <h4 className="text-xl font-black tracking-tight text-gray-900 dark:text-white">Need help scaling?</h4>
+            <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">
+              Our AI strategists and human founders are here to help you navigate the early stages of your startup journey.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <button 
+              onClick={() => setActiveModal('contact')}
+              className="p-6 bg-white dark:bg-gray-900 rounded-3xl border border-gray-100 dark:border-gray-800 hover:border-emerald-500 transition-all group text-left"
+            >
+              <Mail className="w-6 h-6 text-gray-400 group-hover:text-emerald-600 mb-4 transition-colors" />
+              <p className="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-1">Contact Info</p>
+              <p className="text-sm font-bold dark:text-white truncate">{config.contact}</p>
+            </button>
+            <div className="p-6 bg-white dark:bg-gray-900 rounded-3xl border border-gray-100 dark:border-gray-800 hover:border-emerald-500 transition-all group">
+              <MessageSquare className="w-6 h-6 text-gray-400 group-hover:text-emerald-600 mb-4 transition-colors" />
+              <p className="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-1">Live Chat</p>
+              <p className="text-sm font-bold dark:text-white">Available for Pro</p>
+            </div>
+          </div>
+
+          <div className="p-6 bg-gray-50 dark:bg-gray-800/50 rounded-3xl border border-gray-100 dark:border-gray-800">
+            <h5 className="text-xs font-black uppercase tracking-widest text-gray-400 mb-4">Frequently Asked</h5>
+            <div className="space-y-4">
+              {[
+                "How do I export my startup plan?",
+                "Can I use these ideas for funding?",
+                "How accurate is the market data?",
+                "What's included in the Pro plan?"
+              ].map((q, i) => (
+                <button key={i} className="w-full flex items-center justify-between text-left group">
+                  <span className="text-sm font-medium text-gray-600 dark:text-gray-400 group-hover:text-gray-900 dark:group-hover:text-white transition-colors">{q}</span>
+                  <ArrowRight className="w-4 h-4 text-gray-300 group-hover:text-emerald-500 group-hover:translate-x-1 transition-all" />
+                </button>
+              ))}
             </div>
           </div>
         </div>
